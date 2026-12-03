@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>我的雲端商品目錄</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; background: #f8fafc; color: #1e293b; }
+    h2 { text-align: center; margin-bottom: 24px; color: #0f172a; }
+    .status { text-align: center; color: #64748b; margin-bottom: 20px; font-size: 14px; }
+    
+    /* 響應式網格排版 */
+    .gallery { 
+      display: grid; 
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); 
+      gap: 20px; 
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+    .card { 
+      background: white; border-radius: 12px; padding: 16px; 
+      box-shadow: 0 4px 12px rgba(0,0,0,0.05); text-align: center;
+      transition: transform 0.2s, box-shadow 0.2s;
+      position: relative;
+    }
+    .card:hover { transform: translateY(-4px); box-shadow: 0 8px 20px rgba(0,0,0,0.08); }
+    .badge {
+      position: absolute; top: 12px; left: 12px;
+      background: #e2e8f0; color: #475569; font-size: 12px;
+      padding: 2px 8px; border-radius: 6px; font-weight: bold;
+    }
+    .card img { width: 100%; height: 180px; object-fit: contain; border-radius: 8px; background: #f1f5f9; margin-top: 8px; }
+    .card h3 { margin: 12px 0 6px; font-size: 16px; }
+    .card p { margin: 0; color: #e11d48; font-weight: bold; font-size: 16px; }
+  </style>
+</head>
+<body>
+
+  <h2>商品目錄展示</h2>
+  <div class="status" id="status-msg">正在從 Google 試算表同步商品資料...</div>
+  <div class="gallery" id="product-list"></div>
+
+  <script>
+    // ★ 請將您的 Google 試算表「發布到網路」產生的 CSV 網址貼在這裡
+    const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRqEWTOvOxS_7jdxgEsroEDs57wCszEwckWxep-nsb-EKSaiHKBFMQO-C5W44e_0DCUQQmHlFyYFApM/pub?gid=0&single=true&output=csv";
+
+    // 自動把 Google Drive 網址轉成直接圖片串流網址
+    function formatDriveUrl(url) {
+      if (!url) return "";
+      url = url.trim();
+      if (!url.startsWith("http")) {
+        return `https://lh3.googleusercontent.com/d/${url}`;
+      }
+      const match = url.match(/\/d\/([a-zA-Z0-9_-]+)/) || url.match(/id=([a-zA-Z0-9_-]+)/);
+      if (match && match[1]) {
+        return `https://lh3.googleusercontent.com/d/${match[1]}`;
+      }
+      return url;
+    }
+
+    // 簡易 CSV 解析器
+    function parseCSV(text) {
+      const rows = [];
+      let row = [], cell = '', inQuotes = false;
+      for (let i = 0; i < text.length; i++) {
+        const c = text[i], next = text[i + 1];
+        if (inQuotes) {
+          if (c === '"' && next === '"') { cell += '"'; i++; }
+          else if (c === '"') { inQuotes = false; }
+          else { cell += c; }
+        } else {
+          if (c === '"') { inQuotes = true; }
+          else if (c === ',') { row.push(cell); cell = ''; }
+          else if (c === '\r' && next === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; i++; }
+          else if (c === '\n' || c === '\r') { row.push(cell); rows.push(row); row = []; cell = ''; }
+          else { cell += c; }
+        }
+      }
+      if (cell || row.length) { row.push(cell); rows.push(row); }
+      return rows;
+    }
+
+    async function loadProducts() {
+      const container = document.getElementById("product-list");
+      const statusMsg = document.getElementById("status-msg");
+
+      if (SHEET_CSV_URL.includes("請在此貼上")) {
+        statusMsg.innerHTML = "⚠️ 請先將程式碼中的 <code>SHEET_CSV_URL</code> 替換為您的試算表 CSV 網址！";
+        statusMsg.style.color = "#e11d48";
+        return;
+      }
+
+      try {
+        const response = await fetch(`${SHEET_CSV_URL}&t=${Date.now()}`);
+        if (!response.ok) throw new Error("無法讀取試算表");
+        
+        const csvText = await response.text();
+        const rows = parseCSV(csvText);
+
+        const items = rows.slice(1).filter(r => r.length >= 2 && r[1].trim() !== "");
+
+        if (items.length === 0) {
+          statusMsg.textContent = "目前試算表內尚無商品資料。";
+          return;
+        }
+
+        statusMsg.style.display = "none";
+        container.innerHTML = items.map(cols => {
+          const id = cols[0] ? cols[0].trim() : "";
+          const name = cols[1] ? cols[1].trim() : "未命名商品";
+          const imgUrl = formatDriveUrl(cols[2]);
+          const price = cols[3] ? `NT$ ${cols[3].trim()}` : "";
+
+          return `
+            <div class="card">
+              ${id ? `<span class="badge">#${id}</span>` : ""}
+              <img src="${imgUrl}" alt="${name}" onerror="this.src='https://via.placeholder.com/200?text=圖片載入失敗/無權限'">
+              <h3>${name}</h3>
+              <p>${price}</p>
+            </div>
+          `;
+        }).join("");
+
+      } catch (error) {
+        statusMsg.textContent = "資料載入失敗，請確認試算表是否已正確發布為 CSV 格式。";
+        statusMsg.style.color = "#e11d48";
+        console.error(error);
+      }
+    }
+
+    loadProducts();
+  </script>
+
+</body>
+</html>
