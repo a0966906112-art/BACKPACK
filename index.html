@@ -3,46 +3,200 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>我的雲端商品目錄</title>
+  <title>文心國小 - 班級點數商店</title>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; background: #f8fafc; color: #1e293b; }
-    h2 { text-align: center; margin-bottom: 24px; color: #0f172a; }
-    .status { text-align: center; color: #64748b; margin-bottom: 20px; font-size: 14px; }
+    :root {
+      --primary: #4f46e5;
+      --primary-hover: #4338ca;
+      --bg-color: #f8fafc;
+      --card-bg: #ffffff;
+      --text-main: #1e293b;
+      --text-muted: #64748b;
+      --accent: #e11d48;
+    }
+
+    body { 
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; 
+      margin: 0; padding: 20px; background: var(--bg-color); color: var(--text-main); 
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    h2 { margin: 0 0 6px; color: var(--text-main); }
+    .subtitle { font-size: 14px; color: var(--text-muted); }
+
+    /* 登入畫面（選座號） */
+    #login-container {
+      max-width: 600px; margin: 40px auto; background: var(--card-bg); 
+      padding: 30px; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); text-align: center;
+    }
+    .seat-grid {
+      display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; margin-top: 20px;
+    }
+    .seat-btn {
+      padding: 12px 0; background: #f1f5f9; border: 2px solid #e2e8f0; 
+      border-radius: 8px; font-weight: bold; cursor: pointer; transition: all 0.2s;
+    }
+    .seat-btn:hover { background: var(--primary); color: white; border-color: var(--primary); }
+
+    /* 主商店介面（左右 2/3 與 1/3 佈局） */
+    #store-container {
+      display: none; max-width: 1300px; margin: 0 auto; gap: 24px;
+      grid-template-columns: 2fr 1fr;
+    }
+    @media (max-width: 900px) {
+      #store-container { grid-template-columns: 1fr; }
+    }
+
+    /* 左側 2/3：商品目錄 */
+    .store-main { background: var(--card-bg); padding: 20px; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.04); }
+    .section-title { font-size: 18px; font-weight: bold; margin-bottom: 16px; border-bottom: 2px solid #f1f5f9; padding-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
     
-    /* 響應式網格排版 */
     .gallery { 
-      display: grid; 
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); 
-      gap: 20px; 
-      max-width: 1100px;
-      margin: 0 auto;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; 
     }
     .card { 
-      background: white; border-radius: 12px; padding: 16px; 
-      box-shadow: 0 4px 12px rgba(0,0,0,0.05); text-align: center;
-      transition: transform 0.2s, box-shadow 0.2s;
-      position: relative;
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; text-align: center;
+      transition: transform 0.2s, box-shadow 0.2s; position: relative; display: flex; flex-direction: column; justify-content: space-between;
     }
-    .card:hover { transform: translateY(-4px); box-shadow: 0 8px 20px rgba(0,0,0,0.08); }
+    .card:hover { transform: translateY(-3px); box-shadow: 0 6px 16px rgba(0,0,0,0.08); }
     .badge {
-      position: absolute; top: 12px; left: 12px;
-      background: #e2e8f0; color: #475569; font-size: 12px;
-      padding: 2px 8px; border-radius: 6px; font-weight: bold;
+      position: absolute; top: 10px; left: 10px;
+      background: #e2e8f0; color: #475569; font-size: 11px; padding: 2px 6px; border-radius: 4px; font-weight: bold;
     }
-    .card img { width: 100%; height: 180px; object-fit: contain; border-radius: 8px; background: #f1f5f9; margin-top: 8px; }
-    .card h3 { margin: 12px 0 6px; font-size: 16px; }
-    .card p { margin: 0; color: #e11d48; font-weight: bold; font-size: 16px; }
+    .card img { width: 100%; height: 140px; object-fit: contain; border-radius: 8px; background: #f8fafc; margin-top: 6px; }
+    .card h3 { margin: 10px 0 4px; font-size: 15px; }
+    .price-tag { color: var(--accent); font-weight: bold; font-size: 15px; margin-bottom: 10px; }
+    
+    .buy-btn {
+      background: var(--primary); color: white; border: none; padding: 8px 16px; 
+      border-radius: 6px; font-weight: bold; cursor: pointer; transition: background 0.2s; width: 100%;
+    }
+    .buy-btn:hover { background: var(--primary-hover); }
+    .buy-btn:disabled { background: #cbd5e1; cursor: not-allowed; }
+
+    /* 右側 1/3：個人背包與點數面板 */
+    .backpack-sidebar { background: var(--card-bg); padding: 20px; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.04); height: fit-content; }
+    .student-info { background: #e0f2fe; color: #0369a1; padding: 12px 16px; border-radius: 10px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; }
+    .points-badge { font-size: 18px; font-weight: bold; color: #0284c7; }
+    
+    .backpack-list { max-height: 400px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .backpack-item {
+      display: flex; align-items: center; gap: 12px; background: #f8fafc; padding: 8px 12px; border-radius: 8px; border: 1px solid #e2e8f0;
+    }
+    .backpack-item img { width: 40px; height: 40px; object-fit: contain; background: white; border-radius: 6px; }
+    .backpack-info { flex-grow: 1; text-align: left; }
+    .backpack-info h4 { margin: 0; font-size: 14px; }
+    .backpack-info span { font-size: 12px; color: var(--text-muted); }
+
+    .logout-btn {
+      background: #f1f5f9; color: #475569; border: none; padding: 6px 12px; 
+      border-radius: 6px; font-size: 12px; cursor: pointer; font-weight: bold;
+    }
+    .logout-btn:hover { background: #e2e8f0; }
+
+    .status-banner { text-align: center; color: var(--text-muted); padding: 20px; font-size: 14px; }
   </style>
 </head>
 <body>
 
-  <h2>商品目錄展示</h2>
-  <div class="status" id="status-msg">正在從 Google 試算表同步商品資料...</div>
-  <div class="gallery" id="product-list"></div>
+  <header>
+    <h2>🎁 班級榮譽點數商店</h2>
+    <div class="subtitle">文心國小五年級專屬兌換平台</div>
+  </header>
+
+  <!-- 登入畫面：選擇 1~28 號 -->
+  <div id="login-container">
+    <h3>請點選您的座號登入背包</h3>
+    <p class="subtitle">點選座號後即可查看點數並選購商品</p>
+    <div class="seat-grid" id="seat-grid"></div>
+  </div>
+
+  <!-- 主商店介面 (左 2/3 商店，右 1/3 背包) -->
+  <div id="store-container">
+    
+    <!-- 左側 2/3：商品目錄 -->
+    <div class="store-main">
+      <div class="section-title">
+        <span>🛒 點數商品架</span>
+        <span id="product-count" style="font-size: 13px; color: var(--text-muted);">載入中...</span>
+      </div>
+      <div id="status-msg" class="status-banner">正在從 Google 試算表同步商品資料...</div>
+      <div class="gallery" id="product-list"></div>
+    </div>
+
+    <!-- 右側 1/3：個人背包與點數 -->
+    <div class="backpack-sidebar">
+      <div class="student-info">
+        <div>
+          <span id="current-seat-display" style="font-weight: bold; font-size: 16px;">-- 號同學</span>
+          <div style="font-size: 12px; color: #0369a1;">可用點數</div>
+        </div>
+        <div class="points-badge"><span id="student-points">100</span> 點</div>
+      </div>
+
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <span style="font-weight: bold; font-size: 15px;">🎒 我的背包收藏</span>
+        <button class="logout-btn" onclick="logout()">切換座號</button>
+      </div>
+
+      <div class="backpack-list" id="backpack-list">
+        <div style="text-align: center; color: var(--text-muted); padding: 20px; font-size: 13px;">背包目前空空如也，快去選購商品吧！</div>
+      </div>
+    </div>
+
+  </div>
 
   <script>
-    // ★ 請將您的 Google 試算表「發布到網路」產生的 CSV 網址貼在這裡
+    // 您的 Google 試算表 CSV 發布網址
     const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRqEWTOvOxS_7jdxgEsroEDs57wCszEwckWxep-nsb-EKSaiHKBFMQO-C5W44e_0DCUQQmHlFyYFApM/pub?gid=0&single=true&output=csv";
+
+    let products = [];
+    let currentStudent = null;
+    
+    // 模擬每位學生的點數與背包資料 (存在 localStorage 中)
+    let studentData = JSON.parse(localStorage.getItem('wenxin_student_data')) || {};
+
+    // 初始化座號按鈕 (1 ~ 28 號)
+    const seatGrid = document.getElementById('seat-grid');
+    for (let i = 1; i <= 28; i++) {
+      const btn = document.createElement('button');
+      btn.className = 'seat-btn';
+      btn.innerText = `${i} 號`;
+      btn.onclick = () => loginAsSeat(i);
+      seatGrid.appendChild(btn);
+    }
+
+    // 登入座號
+    function loginAsSeat(seatNum) {
+      currentStudent = seatNum;
+      
+      // 初始化該學生的預設點數（預設 100 點供測試）和背包
+      if (!studentData[seatNum]) {
+        studentData[seatNum] = { points: 100, backpack: [] };
+        saveData();
+      }
+
+      document.getElementById('login-container').style.display = 'none';
+      document.getElementById('store-container').style.display = 'grid';
+      
+      document.getElementById('current-seat-display').innerText = `${seatNum} 號同學`;
+      updateUI();
+    }
+
+    // 登出/切換座號
+    function logout() {
+      currentStudent = null;
+      document.getElementById('store-container').style.display = 'none';
+      document.getElementById('login-container').style.display = 'block';
+    }
+
+    // 儲存資料到瀏覽器記憶體
+    function saveData() {
+      localStorage.setItem('wenxin_student_data', JSON.stringify(studentData));
+    }
 
     // 自動把 Google Drive 網址轉成直接圖片串流網址
     function formatDriveUrl(url) {
@@ -80,16 +234,9 @@
       return rows;
     }
 
+    // 載入商品資料
     async function loadProducts() {
-      const container = document.getElementById("product-list");
       const statusMsg = document.getElementById("status-msg");
-
-      if (SHEET_CSV_URL.includes("請在此貼上")) {
-        statusMsg.innerHTML = "⚠️ 請先將程式碼中的 <code>SHEET_CSV_URL</code> 替換為您的試算表 CSV 網址！";
-        statusMsg.style.color = "#e11d48";
-        return;
-      }
-
       try {
         const response = await fetch(`${SHEET_CSV_URL}&t=${Date.now()}`);
         if (!response.ok) throw new Error("無法讀取試算表");
@@ -97,37 +244,102 @@
         const csvText = await response.text();
         const rows = parseCSV(csvText);
 
-        const items = rows.slice(1).filter(r => r.length >= 2 && r[1].trim() !== "");
+        products = rows.slice(1).filter(r => r.length >= 2 && r[1].trim() !== "").map(cols => ({
+          id: cols[0] ? cols[0].trim() : "",
+          name: cols[1] ? cols[1].trim() : "未命名商品",
+          img: formatDriveUrl(cols[2]),
+          price: parseInt(cols[3]) || 0
+        }));
 
-        if (items.length === 0) {
+        if (products.length === 0) {
           statusMsg.textContent = "目前試算表內尚無商品資料。";
           return;
         }
 
         statusMsg.style.display = "none";
-        container.innerHTML = items.map(cols => {
-          const id = cols[0] ? cols[0].trim() : "";
-          const name = cols[1] ? cols[1].trim() : "未命名商品";
-          const imgUrl = formatDriveUrl(cols[2]);
-          const price = cols[3] ? `NT$ ${cols[3].trim()}` : "";
-
-          return `
-            <div class="card">
-              ${id ? `<span class="badge">#${id}</span>` : ""}
-              <img src="${imgUrl}" alt="${name}" onerror="this.src='https://via.placeholder.com/200?text=圖片載入失敗/無權限'">
-              <h3>${name}</h3>
-              <p>${price}</p>
-            </div>
-          `;
-        }).join("");
+        document.getElementById("product-count").innerText = `共 ${products.length} 項商品`;
+        renderStore();
 
       } catch (error) {
-        statusMsg.textContent = "資料載入失敗，請確認試算表是否已正確發布為 CSV 格式。";
+        statusMsg.textContent = "商品資料載入失敗，請確認試算表網址與發布狀態。";
         statusMsg.style.color = "#e11d48";
         console.error(error);
       }
     }
 
+    // 渲染商店商品與背包畫面
+    function renderStore() {
+      const container = document.getElementById("product-list");
+      if (!currentStudent) return;
+
+      const student = studentData[currentStudent];
+
+      container.innerHTML = products.map(p => {
+        const canAfford = student.points >= p.price;
+        return `
+          <div class="card">
+            ${p.id ? `<span class="badge">#${p.id}</span>` : ""}
+            <img src="${p.img}" alt="${p.name}" onerror="this.src='https://via.placeholder.com/150?text=圖片載入失敗';">
+            <div>
+              <h3>${p.name}</h3>
+              <div class="price-tag">${p.price} 點</div>
+            </div>
+            <button class="buy-btn" ${!canAfford ? 'disabled' : ''} onclick="buyProduct('${p.id}', '${p.name}', ${p.price}, '${p.img}')">
+              ${canAfford ? '立即購買' : '點數不足'}
+            </button>
+          </div>
+        `;
+      }).join("");
+
+      updateBackpackUI();
+    }
+
+    // 購買商品邏輯
+    function buyProduct(id, name, price, img) {
+      const student = studentData[currentStudent];
+      if (student.points < price) {
+        alert("您的點數不足以購買此商品！");
+        return;
+      }
+
+      student.points -= price;
+      student.backpack.push({ id, name, price, img, time: new Date().toLocaleTimeString() });
+      saveData();
+
+      updateUI();
+      alert(`成功購買「${name}」！已放入您的個人背包。`);
+    }
+
+    // 更新介面數值
+    function updateUI() {
+      if (!currentStudent) return;
+      const student = studentData[currentStudent];
+      document.getElementById('student-points').innerText = student.points;
+      renderStore();
+    }
+
+    // 更新右側背包清單
+    function updateBackpackUI() {
+      const listContainer = document.getElementById('backpack-list');
+      const student = studentData[currentStudent];
+
+      if (!student.backpack || student.backpack.length === 0) {
+        listContainer.innerHTML = `<div style="text-align: center; color: var(--text-muted); padding: 20px; font-size: 13px;">背包目前空空如也，快去選購商品吧！</div>`;
+        return;
+      }
+
+      listContainer.innerHTML = student.backpack.map(item => `
+        <div class="backpack-item">
+          <img src="${item.img}" alt="${item.name}">
+          <div class="backpack-info">
+            <h4>${item.name}</h4>
+            <span>消耗 ${item.price} 點</span>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    // 啟動載入商品
     loadProducts();
   </script>
 
