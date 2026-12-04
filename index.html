@@ -99,9 +99,12 @@
       position: absolute; top: 10px; right: 10px;
       background: #eef2ff; color: var(--primary); font-size: 11px; padding: 2px 7px; border-radius: 4px; font-weight: bold;
     }
+    .stock-tag {
+      font-size: 12px; font-weight: bold; color: #d97706; background: #fef3c7; padding: 2px 8px; border-radius: 10px; display: inline-block; margin-bottom: 8px;
+    }
     .card img { width: 100%; height: 140px; object-fit: contain; border-radius: 8px; background: #f8fafc; margin-top: 14px; }
     .card h3 { margin: 10px 0 4px; font-size: 15px; }
-    .price-tag { color: var(--accent); font-weight: bold; font-size: 15px; margin-bottom: 10px; }
+    .price-tag { color: var(--accent); font-weight: bold; font-size: 15px; margin-bottom: 8px; }
     
     .buy-btn {
       background: var(--primary); color: white; border: none; padding: 8px 16px; 
@@ -192,10 +195,12 @@
 
     let products = [];
     let currentStudent = null;
-    let selectedCategory = "總覽"; // 預設顯示「總覽」
+    let selectedCategory = "總覽";
     
-    // 模擬每位學生的點數與背包資料 (存在 localStorage 中)
+    // 學生物品與點數資料
     let studentData = JSON.parse(localStorage.getItem('wenxin_student_data')) || {};
+    // 商品即時庫存資料
+    let productStock = JSON.parse(localStorage.getItem('wenxin_product_stock')) || {};
 
     // 初始化座號按鈕 (1 ~ 28 號)
     const seatGrid = document.getElementById('seat-grid');
@@ -207,35 +212,29 @@
       seatGrid.appendChild(btn);
     }
 
-    // 登入座號
     function loginAsSeat(seatNum) {
       currentStudent = seatNum;
-      
       if (!studentData[seatNum]) {
         studentData[seatNum] = { points: 100, backpack: [] };
         saveData();
       }
-
       document.getElementById('login-container').style.display = 'none';
       document.getElementById('store-container').style.display = 'grid';
-      
       document.getElementById('current-seat-display').innerText = `${seatNum} 號同學`;
       updateUI();
     }
 
-    // 登出/切換座號
     function logout() {
       currentStudent = null;
       document.getElementById('store-container').style.display = 'none';
       document.getElementById('login-container').style.display = 'block';
     }
 
-    // 儲存資料到瀏覽器記憶體
     function saveData() {
       localStorage.setItem('wenxin_student_data', JSON.stringify(studentData));
+      localStorage.setItem('wenxin_product_stock', JSON.stringify(productStock));
     }
 
-    // 自動把 Google Drive 網址轉成直接圖片串流網址
     function formatDriveUrl(url) {
       if (!url) return "";
       url = url.trim();
@@ -249,7 +248,6 @@
       return url;
     }
 
-    // 簡易 CSV 解析器
     function parseCSV(text) {
       const rows = [];
       let row = [], cell = '', inQuotes = false;
@@ -271,7 +269,7 @@
       return rows;
     }
 
-    // 載入商品資料（對應新欄位順序：A編號、B類別、C名稱、D圖片、E價格）
+    // 載入商品資料（含 F 欄庫存：A編號、B類別、C名稱、D圖片、E價格、F庫存）
     async function loadProducts() {
       const statusMsg = document.getElementById("status-msg");
       try {
@@ -281,13 +279,26 @@
         const csvText = await response.text();
         const rows = parseCSV(csvText);
 
-        products = rows.slice(1).filter(r => r.length >= 3 && r[2].trim() !== "").map(cols => ({
-          id: cols[0] ? cols[0].trim() : "",
-          category: cols[1] && cols[1].trim() !== "" ? cols[1].trim() : "其他",
-          name: cols[2] ? cols[2].trim() : "未命名商品",
-          img: formatDriveUrl(cols[3]),
-          price: parseInt(cols[4]) || 0
-        }));
+        products = rows.slice(1).filter(r => r.length >= 3 && r[2].trim() !== "").map(cols => {
+          const id = cols[0] ? cols[0].trim() : "";
+          const initialStock = cols[5] && cols[5].trim() !== "" ? parseInt(cols[5].trim()) : null;
+          
+          // 如果記憶體中沒有記錄過該商品的庫存，則初始化為試算表讀取到的數值
+          if (id && productStock[id] === undefined) {
+            productStock[id] = initialStock;
+          }
+
+          return {
+            id: id,
+            category: cols[1] && cols[1].trim() !== "" ? cols[1].trim() : "其他",
+            name: cols[2] ? cols[2].trim() : "未命名商品",
+            img: formatDriveUrl(cols[3]),
+            price: parseInt(cols[4]) || 0,
+            initialStock: initialStock
+          };
+        });
+
+        saveData();
 
         if (products.length === 0) {
           statusMsg.textContent = "目前試算表內尚無商品資料。";
@@ -305,10 +316,8 @@
       }
     }
 
-    // 動態產生上方的類別篩選按鈕
     function renderCategoryTabs() {
       const tabContainer = document.getElementById("category-tabs");
-      // 萃取出試算表中所有出現過的不重複類別
       const uniqueCategories = [...new Set(products.map(p => p.category))];
       const allTabs = ["總覽", ...uniqueCategories];
 
@@ -319,19 +328,16 @@
       `).join("");
     }
 
-    // 切換類別
     function selectCategory(category) {
       selectedCategory = category;
       renderCategoryTabs();
       renderStore();
     }
 
-    // 渲染商店商品與背包畫面
     function renderStore() {
       const container = document.getElementById("product-list");
       const countDisplay = document.getElementById("product-count");
       
-      // 依據目前選擇的類別過濾商品
       const filteredProducts = selectedCategory === "總覽" 
         ? products 
         : products.filter(p => p.category === selectedCategory);
@@ -342,7 +348,27 @@
       const student = studentData[currentStudent];
 
       container.innerHTML = filteredProducts.map(p => {
+        const currentStock = productStock[p.id];
+        const isLimited = currentStock !== null && currentStock !== undefined;
+        const isSoldOut = isLimited && currentStock <= 0;
         const canAfford = student.points >= p.price;
+
+        let stockHtml = "";
+        if (isLimited) {
+          stockHtml = `<div class="stock-tag">🔥 僅剩 ${currentStock} 個</div>`;
+        }
+
+        let btnText = "立即購買";
+        let isDisabled = false;
+
+        if (isSoldOut) {
+          btnText = "已售完";
+          isDisabled = true;
+        } else if (!canAfford) {
+          btnText = "點數不足";
+          isDisabled = true;
+        }
+
         return `
           <div class="card">
             ${p.id ? `<span class="badge">#${p.id}</span>` : ""}
@@ -350,10 +376,11 @@
             <img src="${p.img}" alt="${p.name}" onerror="this.src='https://via.placeholder.com/150?text=圖片載入失敗';">
             <div>
               <h3>${p.name}</h3>
+              ${stockHtml}
               <div class="price-tag">${p.price} 點</div>
             </div>
-            <button class="buy-btn" ${!canAfford ? 'disabled' : ''} onclick="buyProduct('${p.id}', '${p.name}', ${p.price}, '${p.img}')">
-              ${canAfford ? '立即購買' : '點數不足'}
+            <button class="buy-btn" ${isDisabled ? 'disabled' : ''} onclick="buyProduct('${p.id}', '${p.name}', ${p.price}, '${p.img}')">
+              ${btnText}
             </button>
           </div>
         `;
@@ -362,9 +389,19 @@
       updateBackpackUI();
     }
 
-    // 購買商品邏輯
     function buyProduct(id, name, price, img) {
       const student = studentData[currentStudent];
+      
+      // 檢查庫存
+      if (productStock[id] !== null && productStock[id] !== undefined) {
+        if (productStock[id] <= 0) {
+          alert("不好意思，此商品已經搶購一空囉！");
+          loadProducts();
+          return;
+        }
+        productStock[id] -= 1; // 庫存減 1
+      }
+
       if (student.points < price) {
         alert("您的點數不足以購買此商品！");
         return;
@@ -378,7 +415,6 @@
       alert(`成功購買「${name}」！已放入您的個人背包。`);
     }
 
-    // 更新介面數值
     function updateUI() {
       if (!currentStudent) return;
       const student = studentData[currentStudent];
@@ -386,7 +422,6 @@
       renderStore();
     }
 
-    // 更新右側背包清單
     function updateBackpackUI() {
       const listContainer = document.getElementById('backpack-list');
       const student = studentData[currentStudent];
@@ -407,7 +442,6 @@
       `).join("");
     }
 
-    // 啟動載入商品
     loadProducts();
   </script>
 
