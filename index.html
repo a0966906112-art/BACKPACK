@@ -52,7 +52,36 @@
 
     /* 左側 2/3：商品目錄 */
     .store-main { background: var(--card-bg); padding: 20px; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.04); }
-    .section-title { font-size: 18px; font-weight: bold; margin-bottom: 16px; border-bottom: 2px solid #f1f5f9; padding-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+    .section-title { font-size: 18px; font-weight: bold; margin-bottom: 14px; border-bottom: 2px solid #f1f5f9; padding-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+
+    /* 類別篩選標籤列 */
+    .category-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .tab-btn {
+      padding: 6px 14px;
+      border-radius: 20px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .tab-btn:hover {
+      background: #e2e8f0;
+      color: var(--text-main);
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: white;
+      border-color: var(--primary);
+      box-shadow: 0 2px 6px rgba(79, 70, 229, 0.25);
+    }
     
     .gallery { 
       display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; 
@@ -66,7 +95,11 @@
       position: absolute; top: 10px; left: 10px;
       background: #e2e8f0; color: #475569; font-size: 11px; padding: 2px 6px; border-radius: 4px; font-weight: bold;
     }
-    .card img { width: 100%; height: 140px; object-fit: contain; border-radius: 8px; background: #f8fafc; margin-top: 6px; }
+    .cat-tag {
+      position: absolute; top: 10px; right: 10px;
+      background: #eef2ff; color: var(--primary); font-size: 11px; padding: 2px 7px; border-radius: 4px; font-weight: bold;
+    }
+    .card img { width: 100%; height: 140px; object-fit: contain; border-radius: 8px; background: #f8fafc; margin-top: 14px; }
     .card h3 { margin: 10px 0 4px; font-size: 15px; }
     .price-tag { color: var(--accent); font-weight: bold; font-size: 15px; margin-bottom: 10px; }
     
@@ -123,6 +156,10 @@
         <span>🛒 點數商品架</span>
         <span id="product-count" style="font-size: 13px; color: var(--text-muted);">載入中...</span>
       </div>
+
+      <!-- 動態類別篩選按鈕列 -->
+      <div class="category-tabs" id="category-tabs"></div>
+
       <div id="status-msg" class="status-banner">正在從 Google 試算表同步商品資料...</div>
       <div class="gallery" id="product-list"></div>
     </div>
@@ -155,6 +192,7 @@
 
     let products = [];
     let currentStudent = null;
+    let selectedCategory = "總覽"; // 預設顯示「總覽」
     
     // 模擬每位學生的點數與背包資料 (存在 localStorage 中)
     let studentData = JSON.parse(localStorage.getItem('wenxin_student_data')) || {};
@@ -173,7 +211,6 @@
     function loginAsSeat(seatNum) {
       currentStudent = seatNum;
       
-      // 初始化該學生的預設點數（預設 100 點供測試）和背包
       if (!studentData[seatNum]) {
         studentData[seatNum] = { points: 100, backpack: [] };
         saveData();
@@ -234,7 +271,7 @@
       return rows;
     }
 
-    // 載入商品資料
+    // 載入商品資料（對應新欄位順序：A編號、B類別、C名稱、D圖片、E價格）
     async function loadProducts() {
       const statusMsg = document.getElementById("status-msg");
       try {
@@ -244,11 +281,12 @@
         const csvText = await response.text();
         const rows = parseCSV(csvText);
 
-        products = rows.slice(1).filter(r => r.length >= 2 && r[1].trim() !== "").map(cols => ({
+        products = rows.slice(1).filter(r => r.length >= 3 && r[2].trim() !== "").map(cols => ({
           id: cols[0] ? cols[0].trim() : "",
-          name: cols[1] ? cols[1].trim() : "未命名商品",
-          img: formatDriveUrl(cols[2]),
-          price: parseInt(cols[3]) || 0
+          category: cols[1] && cols[1].trim() !== "" ? cols[1].trim() : "其他",
+          name: cols[2] ? cols[2].trim() : "未命名商品",
+          img: formatDriveUrl(cols[3]),
+          price: parseInt(cols[4]) || 0
         }));
 
         if (products.length === 0) {
@@ -257,7 +295,7 @@
         }
 
         statusMsg.style.display = "none";
-        document.getElementById("product-count").innerText = `共 ${products.length} 項商品`;
+        renderCategoryTabs();
         renderStore();
 
       } catch (error) {
@@ -267,18 +305,48 @@
       }
     }
 
+    // 動態產生上方的類別篩選按鈕
+    function renderCategoryTabs() {
+      const tabContainer = document.getElementById("category-tabs");
+      // 萃取出試算表中所有出現過的不重複類別
+      const uniqueCategories = [...new Set(products.map(p => p.category))];
+      const allTabs = ["總覽", ...uniqueCategories];
+
+      tabContainer.innerHTML = allTabs.map(cat => `
+        <button class="tab-btn ${selectedCategory === cat ? 'active' : ''}" onclick="selectCategory('${cat}')">
+          ${cat}
+        </button>
+      `).join("");
+    }
+
+    // 切換類別
+    function selectCategory(category) {
+      selectedCategory = category;
+      renderCategoryTabs();
+      renderStore();
+    }
+
     // 渲染商店商品與背包畫面
     function renderStore() {
       const container = document.getElementById("product-list");
-      if (!currentStudent) return;
+      const countDisplay = document.getElementById("product-count");
+      
+      // 依據目前選擇的類別過濾商品
+      const filteredProducts = selectedCategory === "總覽" 
+        ? products 
+        : products.filter(p => p.category === selectedCategory);
 
+      countDisplay.innerText = `${selectedCategory}：共 ${filteredProducts.length} 項商品`;
+
+      if (!currentStudent) return;
       const student = studentData[currentStudent];
 
-      container.innerHTML = products.map(p => {
+      container.innerHTML = filteredProducts.map(p => {
         const canAfford = student.points >= p.price;
         return `
           <div class="card">
             ${p.id ? `<span class="badge">#${p.id}</span>` : ""}
+            <span class="cat-tag">${p.category}</span>
             <img src="${p.img}" alt="${p.name}" onerror="this.src='https://via.placeholder.com/150?text=圖片載入失敗';">
             <div>
               <h3>${p.name}</h3>
