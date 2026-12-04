@@ -121,11 +121,14 @@
     .backpack-list { max-height: 400px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
     .backpack-item {
       display: flex; align-items: center; gap: 12px; background: #f8fafc; padding: 8px 12px; border-radius: 8px; border: 1px solid #e2e8f0;
+      cursor: pointer; transition: all 0.2s; position: relative;
     }
+    .backpack-item:hover { background: #f1f5f9; border-color: var(--primary); transform: translateX(2px); }
     .backpack-item img { width: 40px; height: 40px; object-fit: contain; background: white; border-radius: 6px; }
     .backpack-info { flex-grow: 1; text-align: left; }
     .backpack-info h4 { margin: 0; font-size: 14px; }
-    .backpack-info span { font-size: 12px; color: var(--text-muted); }
+    .backpack-info span { font-size: 11px; color: var(--text-muted); }
+    .use-hint { font-size: 11px; color: var(--primary); font-weight: bold; background: #eef2ff; padding: 2px 6px; border-radius: 4px; }
 
     .logout-btn {
       background: #f1f5f9; color: #475569; border: none; padding: 6px 12px; 
@@ -190,19 +193,15 @@
   </div>
 
   <script>
-    // 您的 Google 試算表 CSV 發布網址
     const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRqEWTOvOxS_7jdxgEsroEDs57wCszEwckWxep-nsb-EKSaiHKBFMQO-C5W44e_0DCUQQmHlFyYFApM/pub?gid=0&single=true&output=csv";
 
     let products = [];
     let currentStudent = null;
     let selectedCategory = "總覽";
     
-    // 學生物品與點數資料
     let studentData = JSON.parse(localStorage.getItem('wenxin_student_data')) || {};
-    // 商品即時庫存資料
     let productStock = JSON.parse(localStorage.getItem('wenxin_product_stock')) || {};
 
-    // 初始化座號按鈕 (1 ~ 28 號)
     const seatGrid = document.getElementById('seat-grid');
     for (let i = 1; i <= 28; i++) {
       const btn = document.createElement('button');
@@ -269,7 +268,6 @@
       return rows;
     }
 
-    // 載入商品資料（含 F 欄庫存：A編號、B類別、C名稱、D圖片、E價格、F庫存）
     async function loadProducts() {
       const statusMsg = document.getElementById("status-msg");
       try {
@@ -283,7 +281,6 @@
           const id = cols[0] ? cols[0].trim() : "";
           const initialStock = cols[5] && cols[5].trim() !== "" ? parseInt(cols[5].trim()) : null;
           
-          // 如果記憶體中沒有記錄過該商品的庫存，則初始化為試算表讀取到的數值
           if (id && productStock[id] === undefined) {
             productStock[id] = initialStock;
           }
@@ -379,7 +376,7 @@
               ${stockHtml}
               <div class="price-tag">${p.price} 點</div>
             </div>
-            <button class="buy-btn" ${isDisabled ? 'disabled' : ''} onclick="buyProduct('${p.id}', '${p.name}', ${p.price}, '${p.img}')">
+            <button class="buy-btn" ${isDisabled ? 'disabled' : ''} onclick="confirmBuy('${p.id}', '${p.name}', ${p.price})">
               ${btnText}
             </button>
           </div>
@@ -389,30 +386,61 @@
       updateBackpackUI();
     }
 
-    function buyProduct(id, name, price, img) {
+    // 購買前的二次確認彈窗
+    function confirmBuy(id, name, price) {
       const student = studentData[currentStudent];
-      
-      // 檢查庫存
-      if (productStock[id] !== null && productStock[id] !== undefined) {
-        if (productStock[id] <= 0) {
-          alert("不好意思，此商品已經搶購一空囉！");
-          loadProducts();
-          return;
-        }
-        productStock[id] -= 1; // 庫存減 1
-      }
-
       if (student.points < price) {
-        alert("您的點數不足以購買此商品！");
+        alert("您的點數不足！");
         return;
       }
 
+      const confirmed = confirm(`📦 確定要花費 ${price} 點購買「${name}」嗎？\n購買後將直接扣除點數並放入背包。`);
+      if (confirmed) {
+        buyProduct(id, name, price);
+      }
+    }
+
+    function buyProduct(id, name, price) {
+      const student = studentData[currentStudent];
+      
+      if (productStock[id] !== null && productStock[id] !== undefined) {
+        if (productStock[id] <= 0) {
+          alert("不好意思，此商品剛剛已經被搶光囉！");
+          loadProducts();
+          return;
+        }
+        productStock[id] -= 1;
+      }
+
       student.points -= price;
-      student.backpack.push({ id, name, price, img, time: new Date().toLocaleTimeString() });
+      // 用時間戳記產生唯一索引，方便後續指定刪除該張票券
+      const uniqueIndex = Date.now() + Math.random();
+      const targetProduct = products.find(p => p.id === id);
+      const img = targetProduct ? targetProduct.img : "";
+
+      student.backpack.push({ index: uniqueIndex, id, name, price, img, time: new Date().toLocaleTimeString() });
       saveData();
 
       updateUI();
-      alert(`成功購買「${name}」！已放入您的個人背包。`);
+      alert(`🎉 成功購買「${name}」！已放入您的個人背包。`);
+    }
+
+    // 點擊背包內票券使用前的二次確認
+    function confirmUseItem(index, name) {
+      const confirmed = confirm(`🎟️ 確定要使用「${name}」嗎？\n使用後將從背包中消耗（移除）此票券。`);
+      if (confirmed) {
+        useItem(index, name);
+      }
+    }
+
+    // 使用背包票券邏輯
+    function useItem(index, name) {
+      const student = studentData[currentStudent];
+      student.backpack = student.backpack.filter(item => item.index !== index);
+      saveData();
+
+      updateUI();
+      alert(`✅ 已經成功使用「${name}」！`);
     }
 
     function updateUI() {
@@ -432,12 +460,13 @@
       }
 
       listContainer.innerHTML = student.backpack.map(item => `
-        <div class="backpack-item">
+        <div class="backpack-item" onclick="confirmUseItem(${item.index}, '${item.name}')">
           <img src="${item.img}" alt="${item.name}">
           <div class="backpack-info">
             <h4>${item.name}</h4>
             <span>消耗 ${item.price} 點</span>
           </div>
+          <span class="use-hint">使用</span>
         </div>
       `).join("");
     }
