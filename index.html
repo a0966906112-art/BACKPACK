@@ -40,6 +40,7 @@
       border-radius: 8px; font-weight: bold; cursor: pointer; transition: all 0.2s;
     }
     .seat-btn:hover { background: var(--primary); color: white; border-color: var(--primary); }
+    .seat-btn:disabled { opacity: 0.6; cursor: wait; }
 
     /* 主商店介面（左右 2/3 與 1/3 佈局） */
     #store-container {
@@ -116,7 +117,12 @@
     /* 右側 1/3：個人背包與點數面板 */
     .backpack-sidebar { background: var(--card-bg); padding: 20px; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.04); height: fit-content; }
     .student-info { background: #e0f2fe; color: #0369a1; padding: 12px 16px; border-radius: 10px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; }
-    .points-badge { font-size: 18px; font-weight: bold; color: #0284c7; }
+    .points-badge { font-size: 18px; font-weight: bold; color: #0284c7; text-align: right; }
+    .sync-btn {
+      background: rgba(255, 255, 255, 0.8); color: #0369a1; border: 1px solid #bae6fd;
+      padding: 3px 8px; border-radius: 6px; font-size: 11px; cursor: pointer; font-weight: bold; margin-top: 4px;
+    }
+    .sync-btn:hover { background: #ffffff; }
     
     .backpack-list { max-height: 400px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
     .backpack-item {
@@ -149,7 +155,8 @@
   <!-- 登入畫面：選擇 1~28 號 -->
   <div id="login-container">
     <h3>請點選您的座號登入背包</h3>
-    <p class="subtitle">點選座號後即可查看點數並選購商品</p>
+    <p class="subtitle">點選座號後將自動從後台同步最新點數</p>
+    <div id="login-status" style="font-size: 13px; color: var(--primary); margin-top: 8px;"></div>
     <div class="seat-grid" id="seat-grid"></div>
   </div>
 
@@ -175,9 +182,12 @@
       <div class="student-info">
         <div>
           <span id="current-seat-display" style="font-weight: bold; font-size: 16px;">-- 號同學</span>
-          <div style="font-size: 12px; color: #0369a1;">可用點數</div>
+          <div style="font-size: 12px; color: #0369a1;">後台同步可用點數</div>
         </div>
-        <div class="points-badge"><span id="student-points">100</span> 點</div>
+        <div class="points-badge">
+          <div><span id="student-points">--</span> 點</div>
+          <button class="sync-btn" id="refresh-points-btn" onclick="refreshCurrentStudentPoints()">🔄 重新同步</button>
+        </div>
       </div>
 
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
@@ -193,11 +203,16 @@
   </div>
 
   <script>
+    // 1. 商品目錄試算表 CSV 網址
     const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRqEWTOvOxS_7jdxgEsroEDs57wCszEwckWxep-nsb-EKSaiHKBFMQO-C5W44e_0DCUQQmHlFyYFApM/pub?gid=0&single=true&output=csv";
+
+    // 2. 您的 Apps Script 後端網址
+    const POINTS_API_URL = "https://script.google.com/macros/s/AKfycbx8nSwWo92-mXGG99QLHZ9jr7t2d_BAnP0teszMt-8-jyQV9aHBYEG-eAUHS9TgE5Ug/exec";
 
     let products = [];
     let currentStudent = null;
     let selectedCategory = "總覽";
+    let isPurchasing = false;
     
     let studentData = JSON.parse(localStorage.getItem('wenxin_student_data')) || {};
     let productStock = JSON.parse(localStorage.getItem('wenxin_product_stock')) || {};
@@ -211,16 +226,65 @@
       seatGrid.appendChild(btn);
     }
 
-    function loginAsSeat(seatNum) {
+    // 登入座號並透過後台 getAllStudentsBalance 讀取即時點數
+    async function loginAsSeat(seatNum) {
       currentStudent = seatNum;
       if (!studentData[seatNum]) {
         studentData[seatNum] = { points: 100, backpack: [] };
-        saveData();
       }
+
+      const loginStatus = document.getElementById('login-status');
+      const seatButtons = document.querySelectorAll('.seat-btn');
+      loginStatus.innerText = `正在讀取 ${seatNum} 號同學的後台點數...`;
+      seatButtons.forEach(b => b.disabled = true);
+
+      try {
+        const response = await fetch(`${POINTS_API_URL}?action=getAllStudentsBalance&t=${Date.now()}`);
+        const balances = await response.json();
+        
+        const seatKey2 = ("0" + seatNum).slice(-2); // "01", "02" ...
+        if (balances[seatKey2] !== undefined) {
+          studentData[seatNum].points = Number(balances[seatKey2]);
+        } else if (balances[seatNum] !== undefined) {
+          studentData[seatNum].points = Number(balances[seatNum]);
+        }
+      } catch (err) {
+        console.log("無法連線後台取得即時點數，使用本地快取點數", err);
+      } finally {
+        loginStatus.innerText = "";
+        seatButtons.forEach(b => b.disabled = false);
+      }
+
+      saveData();
       document.getElementById('login-container').style.display = 'none';
       document.getElementById('store-container').style.display = 'grid';
       document.getElementById('current-seat-display').innerText = `${seatNum} 號同學`;
       updateUI();
+    }
+
+    // 重新同步目前座號點數
+    async function refreshCurrentStudentPoints() {
+      if (!currentStudent) return;
+      const btn = document.getElementById('refresh-points-btn');
+      btn.disabled = true;
+      btn.innerText = "同步中...";
+      try {
+        const response = await fetch(`${POINTS_API_URL}?action=getAllStudentsBalance&t=${Date.now()}`);
+        const balances = await response.json();
+        const seatKey2 = ("0" + currentStudent).slice(-2);
+        if (balances[seatKey2] !== undefined) {
+          studentData[currentStudent].points = Number(balances[seatKey2]);
+        } else if (balances[currentStudent] !== undefined) {
+          studentData[currentStudent].points = Number(balances[currentStudent]);
+        }
+        saveData();
+        updateUI();
+      } catch (err) {
+        alert("重新同步點數失敗：" + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "🔄 重新同步";
+      }
     }
 
     function logout() {
@@ -358,13 +422,18 @@
         let btnText = "立即購買";
         let isDisabled = false;
 
-        if (isSoldOut) {
+        if (isPurchasing) {
+          btnText = "後台扣點中...";
+          isDisabled = true;
+        } else if (isSoldOut) {
           btnText = "已售完";
           isDisabled = true;
         } else if (!canAfford) {
           btnText = "點數不足";
           isDisabled = true;
         }
+
+        const safeName = p.name.replace(/'/g, "\\'").replace(/"/g, "&quot;");
 
         return `
           <div class="card">
@@ -376,7 +445,7 @@
               ${stockHtml}
               <div class="price-tag">${p.price} 點</div>
             </div>
-            <button class="buy-btn" ${isDisabled ? 'disabled' : ''} onclick="confirmBuy('${p.id}', '${p.name}', ${p.price})">
+            <button class="buy-btn" ${isDisabled ? 'disabled' : ''} onclick="confirmBuy('${p.id}', '${safeName}', ${p.price})">
               ${btnText}
             </button>
           </div>
@@ -388,41 +457,76 @@
 
     // 購買前的二次確認彈窗
     function confirmBuy(id, name, price) {
+      if (isPurchasing) return;
       const student = studentData[currentStudent];
       if (student.points < price) {
         alert("您的點數不足！");
         return;
       }
 
-      const confirmed = confirm(`📦 確定要花費 ${price} 點購買「${name}」嗎？\n購買後將直接扣除點數並放入背包。`);
+      const confirmed = confirm(`📦 確定要花費 ${price} 點購買「${name}」嗎？\n購買後將直接透過後台扣除點數並放入背包。`);
       if (confirmed) {
         buyProduct(id, name, price);
       }
     }
 
-    function buyProduct(id, name, price) {
+    // 透過您原本的 studentCheckout 動作與後台互動扣點
+    async function buyProduct(id, name, price) {
+      if (isPurchasing) return;
       const student = studentData[currentStudent];
       
-      if (productStock[id] !== null && productStock[id] !== undefined) {
-        if (productStock[id] <= 0) {
-          alert("不好意思，此商品剛剛已經被搶光囉！");
-          loadProducts();
-          return;
-        }
-        productStock[id] -= 1;
+      if (productStock[id] !== null && productStock[id] !== undefined && productStock[id] <= 0) {
+        alert("不好意思，此商品剛剛已經被搶光囉！");
+        loadProducts();
+        return;
       }
 
-      student.points -= price;
-      // 用時間戳記產生唯一索引，方便後續指定刪除該張票券
-      const uniqueIndex = Date.now() + Math.random();
-      const targetProduct = products.find(p => p.id === id);
-      const img = targetProduct ? targetProduct.img : "";
+      isPurchasing = true;
+      renderStore();
 
-      student.backpack.push({ index: uniqueIndex, id, name, price, img, time: new Date().toLocaleTimeString() });
-      saveData();
+      try {
+        const params = new URLSearchParams();
+        params.append('action', 'studentCheckout');
+        params.append('studentId', currentStudent);
+        params.append('itemName', name);
+        params.append('itemPrice', price);
 
-      updateUI();
-      alert(`🎉 成功購買「${name}」！已放入您的個人背包。`);
+        const response = await fetch(POINTS_API_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded"
+          },
+          body: params.toString()
+        });
+
+        const result = await response.json();
+
+        if (!result.success) {
+          alert("❌ 購買失敗：" + (result.message || "未知錯誤"));
+          return;
+        }
+
+        if (productStock[id] !== null && productStock[id] !== undefined) {
+          productStock[id] = Math.max(0, productStock[id] - 1);
+        }
+
+        student.points = Number(result.newBalance);
+        const uniqueIndex = Date.now() + Math.random();
+        const targetProduct = products.find(p => p.id === id);
+        const img = targetProduct ? targetProduct.img : "";
+
+        student.backpack.push({ index: uniqueIndex, id, name, price, img, time: new Date().toLocaleTimeString() });
+        saveData();
+
+        updateUI();
+        alert(`🎉 成功購買「${name}」！後台點數已同步扣除，目前剩餘 ${student.points} 點。`);
+      } catch (error) {
+        console.error(error);
+        alert("⚠️ 與後台連線失敗，請檢查網路狀態。");
+      } finally {
+        isPurchasing = false;
+        updateUI();
+      }
     }
 
     // 點擊背包內票券使用前的二次確認
@@ -459,16 +563,19 @@
         return;
       }
 
-      listContainer.innerHTML = student.backpack.map(item => `
-        <div class="backpack-item" onclick="confirmUseItem(${item.index}, '${item.name}')">
-          <img src="${item.img}" alt="${item.name}">
-          <div class="backpack-info">
-            <h4>${item.name}</h4>
-            <span>消耗 ${item.price} 點</span>
+      listContainer.innerHTML = student.backpack.map(item => {
+        const safeName = item.name.replace(/'/g, "\\'").replace(/"/g, "&quot;");
+        return `
+          <div class="backpack-item" onclick="confirmUseItem(${item.index}, '${safeName}')">
+            <img src="${item.img}" alt="${item.name}">
+            <div class="backpack-info">
+              <h4>${item.name}</h4>
+              <span>消耗 ${item.price} 點</span>
+            </div>
+            <span class="use-hint">使用</span>
           </div>
-          <span class="use-hint">使用</span>
-        </div>
-      `).join("");
+        `;
+      }).join("");
     }
 
     loadProducts();
