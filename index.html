@@ -242,7 +242,7 @@
         const response = await fetch(`${POINTS_API_URL}?action=getAllStudentsBalance&t=${Date.now()}`);
         const balances = await response.json();
         
-        const seatKey2 = ("0" + seatNum).slice(-2); // "01", "02" ...
+        const seatKey2 = String(seatNum).padStart(2, '0'); // 自動補零成 "05"
         if (balances[seatKey2] !== undefined) {
           studentData[seatNum].points = Number(balances[seatKey2]);
         } else if (balances[seatNum] !== undefined) {
@@ -271,7 +271,7 @@
       try {
         const response = await fetch(`${POINTS_API_URL}?action=getAllStudentsBalance&t=${Date.now()}`);
         const balances = await response.json();
-        const seatKey2 = ("0" + currentStudent).slice(-2);
+        const seatKey2 = String(currentStudent).padStart(2, '0');
         if (balances[seatKey2] !== undefined) {
           studentData[currentStudent].points = Number(balances[seatKey2]);
         } else if (balances[currentStudent] !== undefined) {
@@ -470,7 +470,7 @@
       }
     }
 
-    // 透過您原本的 studentCheckout 動作與後台互動扣點
+    // 透過您原本的 studentCheckout 動作與後台互動扣點（自動將座號轉為兩位數如 "05"）
     async function buyProduct(id, name, price) {
       if (isPurchasing) return;
       const student = studentData[currentStudent];
@@ -485,9 +485,11 @@
       renderStore();
 
       try {
+        const formattedStudentId = String(currentStudent).padStart(2, '0');
+
         const params = new URLSearchParams();
         params.append('action', 'studentCheckout');
-        params.append('studentId', currentStudent);
+        params.append('studentId', formattedStudentId);
         params.append('itemName', name);
         params.append('itemPrice', price);
 
